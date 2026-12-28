@@ -7,6 +7,12 @@
     "image": null,
     "items": [
       {
+        "kind": "new",
+        "platforms": ["mac"],
+        "title": "Intel Mac 实验版支持 TinyASR。",
+        "text": "按需下载英语、俄语、乌克兰语、法语和德语模型，自动识别已安装的语言。Intel Mac 上的声纹识别改用 CPU。"
+      },
+      {
         "kind": "improved",
         "platforms": [
           "mac"

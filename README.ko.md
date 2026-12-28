@@ -40,6 +40,8 @@
   <img src="docs/demo.gif" width="800" alt="YouTube에서 재생 중인 Bloomberg 영어 라이브 방송과 오른쪽의 Cicada가 실시간으로 정리한 중국어 회의록, 안건, 피시본 다이어그램, 하단의 이중 언어 자막">
 </p>
 
+**Intel Mac 실험 버전.** Rust가 설치된 Intel Mac에서 `scripts/build.sh`를 실행하면 [TinyASR](docs/tinyasr-plan.md)이 기본으로 활성화됩니다. 영어, 러시아어, 우크라이나어, 프랑스어, 독일어 모델을 필요할 때 다운로드합니다. 자동 감지는 설치된 언어만 지원합니다. 설정한 전사 서버로 오디오가 전송될 수 있습니다. 아래 Intel 클라우드 요구 사항은 표준 버전에 해당합니다.
+
 ## 지원 플랫폼
 
 | 플랫폼 | 요구 사항 | 비고 |

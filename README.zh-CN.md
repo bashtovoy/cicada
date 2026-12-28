@@ -40,6 +40,8 @@
   <img src="docs/demo.gif" width="800" alt="YouTube 播着 Bloomberg 英文直播，右边是知了实时整理的中文纪要、议题与鱼骨图，底部是双语字幕">
 </p>
 
+**Intel Mac 实验版。** 安装 Rust 后，在 Intel Mac 上运行 `scripts/build.sh` 默认启用 [TinyASR](docs/tinyasr-plan.md)，按需下载英语、俄语、乌克兰语、法语和德语模型。自动识别仅使用已装的语言包。配置的转写服务仍可能收到音频。下文的 Intel 云端要求适用于标准版。
+
 ## 平台
 
 | 平台 | 系统要求 | 说明 |

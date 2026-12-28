@@ -1792,6 +1792,7 @@ final class AppModel: ObservableObject {
         case "recognizer":
             Recognition.forceLegacy = arg == "legacy"
             Recognition.forceCloud = arg == "cloud"
+            Recognition.forceTinyASR = arg == "tinyasr"
             debugLog("recognizer: \(Recognition.name)")
             Task { await listen.refreshInstalledLocales() }
         case "releaseModel":

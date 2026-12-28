@@ -214,6 +214,9 @@ final class ListenEngine {
         guard !Recognition.cloudOnly, sourceMode == .auto, fetchingModel == nil, candidates.count < 2 else { return }
         let last = UserDefaults.standard.string(forKey: "lastDetected")
         let busy = starting ?? (isRunning ? activeLang : nil)
+        #if CICADA_TINYASR
+        if Recognition.backend == .tinyASR { return }
+        #endif
         guard let lang = likelySourceLanguages(last: last, systemLanguages: systemLanguages).first(where: {
             !installedLocales.contains($0.locale) && !fetchFailed.contains($0.locale) && $0 != busy
         }) else { return }
@@ -303,7 +306,7 @@ final class ListenEngine {
         isRunning = true
         startTickTimer()
 
-        let initial: Lang
+        var initial: Lang
         switch sourceMode {
         case .fixed(let lang):
             initial = lang
@@ -313,6 +316,11 @@ final class ListenEngine {
                 ? candidates.first(where: { $0.locale == settings.speakFromLang.locale }) : nil
             initial = initialSourceLanguage(candidates: candidates, last: last,
                                             systemLanguages: systemLanguages, mine: mine)
+            #if CICADA_TINYASR
+            if Recognition.backend == .tinyASR, TinyASR.packFile(for: initial.locale) == nil {
+                initial = sourceLanguages.first { $0.code == "en" } ?? initial
+            }
+            #endif
         }
         setStatus(audioTap == nil ? L("等你允许使用麦克风") : L("正在听"))
         Task { await switchTranscriber(to: initial) }

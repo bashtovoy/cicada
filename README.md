@@ -40,6 +40,8 @@ In meetings or livestreams, Cicada gives you live bilingual subtitles and writes
   <img src="docs/demo.gif" width="800" alt="A Bloomberg English livestream on YouTube with Cicada's live Chinese notes, topics, and fishbone diagram on the right and bilingual subtitles at the bottom">
 </p>
 
+**Experimental Intel Mac build.** With Rust installed, `scripts/build.sh` enables [TinyASR](docs/tinyasr-plan.md) by default on Intel. It downloads speech models on demand for English, Russian, Ukrainian, French and German. Automatic detection uses installed packs. A configured transcription server can still receive audio. The Intel cloud requirements below describe standard builds.
+
 ## Platforms
 
 | Platform | Requirements | Notes |
