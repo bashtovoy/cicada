@@ -24,6 +24,9 @@ rm -rf "$APP" "$ICONSET" build/LiveSubs.app
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 cp "$BIN/Cicada" "$APP/Contents/MacOS/Cicada"
+if [[ -n "${RUST_LIB:-}" && -f "$RUST_LIB" ]]; then
+  cp rust/vendor/tinyasr/LICENSE "$APP/Contents/Resources/TinyASR-LICENSE.txt"
+fi
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/sample/sample.m4a "$APP/Contents/Resources/"
 cp -R Resources/models/SpeakerEmbedding.mlpackage "$APP/Contents/Resources/"

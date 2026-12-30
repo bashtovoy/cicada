@@ -12,7 +12,11 @@
 
 `AudioRouter` передаёт моно PCM Float32 с частотой 16 кГц в `TinyASRStream`. Через `CCicadaASR` данные поступают в Rust. Для живых субтитров используются два потока, low_cpu и beam 1. Для обработки отдельных клипов используется beam 4. На Intel модуль распознавания говорящих использует CPU.
 
-Ветка включает исходный код [TinyASR](../rust/vendor/tinyasr/LICENSE) и обёртку [cicada-asr](../rust/cicada-asr/Cargo.toml) под GPL-3.0-or-later. Модели также опубликованы под GPL. Исходная лицензия Cicada сохранена. Эта ветка предназначена для разработки, готовый дистрибутив здесь не публикуется.
+## Лицензии и версия
+
+В Intel-сборку входит [TinyASR на ревизии c2e03f2](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84). В каталоге `rust/vendor/tinyasr` сохранены без изменений `src/`, `include/`, `Cargo.toml`, `README.md` и [LICENSE](../rust/vendor/tinyasr/LICENSE) этой ревизии. При сборке текст лицензии попадает в `Contents/Resources/TinyASR-LICENSE.txt`.
+
+Движок, [языковые модели Telegram](https://huggingface.co/TelegramMessenger/TinyASR#license) и [обёртка Cicada](../rust/cicada-asr/Cargo.toml) распространяются под Apache-2.0. Модели загружаются отдельно из ветки `main` репозитория TelegramMessenger/TinyASR.
 
 ## Источники
 
