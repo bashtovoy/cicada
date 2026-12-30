@@ -613,7 +613,8 @@ public sealed class LingClient
         };
         if (k.Length > 0) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", k);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        cts.CancelAfter(TimeSpan.FromSeconds(reference is not null && c.IsLing ? 30 : 20));
+        var idle = TimeSpan.FromSeconds(SpeechIdle * (reference is not null && c.IsLing ? 1.5 : 1));
+        cts.CancelAfter(idle);
         HttpResponseMessage res;
         try { res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token); }
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new LingException(LingException.Kind.Timeout); }
@@ -630,27 +631,38 @@ public sealed class LingClient
                 default: Log.Debug($"ai {c.Provider.Id}: voice HTTP {(int)res.StatusCode}"); throw new LingException(LingException.Kind.Http, (int)res.StatusCode);
             }
             var kind = res.Content.Headers.ContentType?.MediaType ?? "";
-            var stream = await res.Content.ReadAsStreamAsync(cts.Token);
+            cts.CancelAfter(idle);
+            Stream stream;
+            try { stream = await res.Content.ReadAsStreamAsync(cts.Token); }
+            catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new LingException(LingException.Kind.Timeout); }
             int chunks = 0;
             if (kind.Contains("event-stream") || c.IsLing)
             {
                 using var reader = new StreamReader(stream);
+                string? other = null;
                 while (true)
                 {
                     string? line;
+                    cts.CancelAfter(idle);
                     try { line = await reader.ReadLineAsync(cts.Token); }
                     catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new LingException(LingException.Kind.Timeout); }
                     if (line is null) break;
                     var pcm = SpeechChunk(line, out var done);
                     if (done) break;
-                    if (pcm is null) continue;
+                    if (pcm is null) { if (other is null && line.StartsWith("data:")) other = line; continue; }
                     if (chunks++ == 0) Log.Debug($"ai {c.Provider.Id}: Speak first audio {(int)(DateTime.UtcNow - started).TotalMilliseconds} ms");
                     yield return pcm;
+                }
+                if (chunks == 0)
+                {
+                    Log.Debug($"ai {c.Provider.Id}: voice reply had no audio{(other is null ? "" : ": " + other[..Math.Min(other.Length, 200)])}");
+                    throw new LingException(LingException.Kind.Parse);
                 }
             }
             else if (kind.Contains("json"))
             {
                 string all;
+                cts.CancelAfter(idle);
                 try { all = await new StreamReader(stream).ReadToEndAsync(cts.Token); }
                 catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new LingException(LingException.Kind.Timeout); }
                 byte[] wav;
@@ -666,6 +678,7 @@ public sealed class LingClient
                 while (true)
                 {
                     int n;
+                    cts.CancelAfter(idle);
                     try { n = await stream.ReadAsync(buffer.AsMemory(held), cts.Token); }
                     catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new LingException(LingException.Kind.Timeout); }
                     if (n == 0) break;
@@ -798,6 +811,7 @@ public sealed class LingClient
     }
 
     public static double? Spacing { get; set; }
+    public static double SpeechIdle { get; set; } = 20;
     readonly GateClock clock;
     readonly object gate = new();
     readonly Dictionary<string, StartGate> gates = [];

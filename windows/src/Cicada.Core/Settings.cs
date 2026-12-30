@@ -50,6 +50,7 @@ public sealed class AppSettings
     [JsonPropertyName("updateLastChecked")] public DateTimeOffset? UpdateLastChecked { get; set; }
     [JsonPropertyName("updateNotified")] public string? UpdateNotified { get; set; }
     [JsonPropertyName("cableSpeakerNotified")] public bool CableSpeakerNotified { get; set; }
+    [JsonPropertyName("diagnostics")] public bool Diagnostics { get; set; }
 
     [JsonIgnore] public string TargetCode => Target == "system" ? Languages.FromSystem(CultureInfo.CurrentUICulture.Name) : Target;
     public AIConfig AIConfig() => Cicada.AIConfig.From(this);
