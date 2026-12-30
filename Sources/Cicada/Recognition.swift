@@ -215,14 +215,14 @@ enum Recognition {
     }
 
     static func start(_ locale: String, drafts: Bool, confidence: Bool = false, speaking: Bool = false,
-                      background: Bool = false) async throws -> RecognitionStream {
+                      background: Bool = false, phrases: Bool = false) async throws -> RecognitionStream {
         if let host { return try host(locale, drafts) }
         if cloudOnly { return cloudStream(speaking ? nil : locale) }
         #if CICADA_TINYASR
         if backend == .tinyASR {
             let beam: UInt32 = background ? 4 : 1
             let lowCPU = !background
-            return try TinyASRStream(locale: locale, drafts: drafts, beam: beam, lowCPU: lowCPU)
+            return try TinyASRStream(locale: locale, drafts: drafts, phrases: phrases, beam: phrases ? 3 : beam, lowCPU: lowCPU)
         }
         #endif
         if !legacy, #available(macOS 26, *) {

@@ -197,7 +197,7 @@ final class TinyASRStream: RecognitionStream, @unchecked Sendable {
     private let pump: Task<Void, Never>
 
     init(locale: String?, drafts: Bool, candidates: [Lang] = sourceLanguages,
-         beam: UInt32? = nil, lowCPU: Bool? = nil, threads: UInt32 = TinyASR.defaultThreads) throws {
+         phrases: Bool = false, beam: UInt32? = nil, lowCPU: Bool? = nil, threads: UInt32 = TinyASR.defaultThreads) throws {
         let dir = TinyASR.modelsDir.path
         let lang = locale.map { TinyASR.baseCode($0) } ?? "auto"
         let csv = candidates.map { TinyASR.baseCode($0.locale) }.filter { TinyASR.supportedCodes.contains($0) }.joined(separator: ",")
@@ -214,6 +214,7 @@ final class TinyASRStream: RecognitionStream, @unchecked Sendable {
                         threads: threads,
                         beam: resolvedBeam,
                         low_cpu: resolvedLowCPU,
+                        phrases: phrases ? 1 : 0,
                         sample_rate: 16_000
                     )
                     return cicada_asr_create(&cfg, &errBuf, errBuf.count)
@@ -253,7 +254,7 @@ final class TinyASRStream: RecognitionStream, @unchecked Sendable {
                     }
                 case "ready":
                     if let pack = obj["pack"] as? String, let chunk = obj["chunk_ms"] as? Int, let lang = obj["lang"] as? String {
-                        debugLog("tinyasr ready: lang=\(lang) pack=\(pack) chunk=\(chunk)ms")
+                        debugLog("tinyasr ready: lang=\(lang) pack=\(pack) phrases=\(phrases) chunk=\(chunk)ms")
                     }
                 case "lang":
                     if let lang = obj["lang"] as? String, let p = obj["prob"] as? Double {

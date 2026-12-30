@@ -68,6 +68,7 @@ pub struct EngineConfig {
     pub threads: usize,
     pub beam: usize,
     pub low_cpu: bool,
+    pub phrases: bool,
     pub sample_rate: u32,
 }
 
@@ -235,7 +236,8 @@ fn words_to_text(words: &[Word]) -> (String, f64, f64) {
 fn emit_events(events: Vec<Event>, lang: &str, last_partial: &mut String, time_offset: f64, shared: &Shared) {
     for ev in events {
         match ev {
-            Event::Commit(ws) | Event::Replace(ws) => {
+            Event::Replace(_) => {}
+            Event::Commit(ws) => {
                 let (text, s, e) = words_to_text(&ws);
                 if !text.is_empty() {
                     last_partial.clear();
@@ -405,6 +407,155 @@ fn detect_initial_lang(
     }
 }
 
+fn phrase_cut(audio: &[f32], flush: bool) -> Option<usize> {
+    const FRAME: usize = 320;
+    let frames = (audio.len() / FRAME).min(360);
+    if frames < 190 {
+        return (flush && !audio.is_empty()).then_some(audio.len());
+    }
+    let energy: Vec<f32> = audio[..frames * FRAME].chunks_exact(FRAME)
+        .map(|f| f.iter().map(|v| v * v).sum::<f32>() / FRAME as f32).collect();
+    let mean = energy.iter().sum::<f32>() / frames as f32;
+    let threshold = (mean * 0.018).clamp(0.000001, 0.0001);
+    if let Some(i) = energy[180..].windows(10).position(|w| w.iter().all(|&e| e <= threshold)) {
+        return Some((185 + i) * FRAME);
+    }
+    if frames < 360 {
+        return flush.then_some(audio.len());
+    }
+    let i = energy[260..].windows(4).enumerate()
+        .min_by(|(_, a), (_, b)| a.iter().sum::<f32>().total_cmp(&b.iter().sum::<f32>()))
+        .map_or(0, |(i, _)| i);
+    Some((262 + i) * FRAME)
+}
+
+fn ends_in_number(text: &str) -> bool {
+    text.trim_end_matches([':', ',', '.', '?', '!']).ends_with(|c: char| c.is_ascii_digit())
+}
+
+fn incomplete(text: &str, lang: &str) -> bool {
+    if lang != "de" || text.ends_with(['.', '?', '!']) { return false; }
+    text.split_whitespace().rev().take(4).any(|word| {
+        matches!(word.to_lowercase().as_str(), "werden" | "wird" | "würde" | "würden" | "kann" | "können" | "darf" | "dürfen" | "muss" | "müssen")
+    })
+}
+
+fn extended_cut(pcm: &[f32], n: usize) -> usize {
+    let tail = &pcm[n..];
+    if tail.len() < 38400 { return pcm.len(); }
+    let quiet = tail[24000..38400].chunks_exact(800).enumerate()
+        .min_by(|(_, a), (_, b)| {
+            let energy = |samples: &[f32]| samples.iter().map(|v| v * v).sum::<f32>();
+            energy(a).total_cmp(&energy(b))
+        });
+    n + 24400 + quiet.map_or(0, |(i, _)| i * 800)
+}
+
+fn decode_phrases(models: &Models, lang: &str, cfg: &EngineConfig, shared: &Shared,
+                  resampler: &mut Resampler, scratch: &mut Vec<f32>, pcm: &mut Vec<f32>) -> Result<(), String> {
+    let mut offset = 0usize;
+    let mut checked = 0usize;
+    let mut extend_at = None;
+    let mut held: Option<(String, f64, f64)> = None;
+    loop {
+        if shared.cancel_req.load(Ordering::Acquire) { return Ok(()); }
+        drain_ring(shared, resampler, scratch, pcm);
+        let done = shared.finish_req.load(Ordering::Acquire) && shared.ring.is_empty();
+        let flush = done || shared.finalize_req.swap(false, Ordering::AcqRel);
+        if flush || pcm.len() >= checked + 1600 {
+            checked = pcm.len();
+            let retry = extend_at.take();
+            let cut = retry.map(|n| extended_cut(pcm, n)).or_else(|| phrase_cut(pcm, flush));
+            if let Some(n) = cut {
+                if held.is_none() && pcm[..n].iter().all(|v| *v == 0.0) {
+                    pcm.drain(..n);
+                    offset += n;
+                    checked = 0;
+                    continue;
+                }
+                let mut tx = Transcription::new(models, lang, if pcm.len() > n + 32000 { 1 } else { cfg.beam })?;
+                shared.context.lock().unwrap().apply_to_file(&mut tx);
+                tx.push(&pcm[..n]);
+                tx.finish();
+                let base = offset as f64 / TARGET_SR as f64;
+                let pieces: Vec<_> = tx.map(|ws| words_to_text(&ws)).collect();
+                if !flush && retry.is_none() && pieces.last().is_some_and(|(s, _, _)| ends_in_number(s)) {
+                    extend_at = Some(n);
+                    checked = n + 38400 - 1600;
+                    continue;
+                }
+                let last = pieces.len().saturating_sub(1);
+                if pieces.is_empty() {
+                    if let Some((text, s, e)) = held.take() {
+                        shared.emit(json::event_final(&text, s, e, lang));
+                    }
+                }
+                for (i, (text, s, e)) in pieces.into_iter().enumerate() {
+                    let (mut text, mut start) = (text, base + s);
+                    let mut joined = false;
+                    if let Some((head, from, until)) = held.take() {
+                        if start - until <= 1.5 {
+                            text = format!("{head} {text}");
+                            start = from;
+                            joined = true;
+                        } else {
+                            shared.emit(json::event_final(&head, from, until, lang));
+                        }
+                    }
+                    if !flush && !joined && i == last && incomplete(&text, lang) {
+                        held = Some((text, start, base + e));
+                    } else if !text.is_empty() {
+                        shared.emit(json::event_final(&text, start, base + e, lang));
+                    }
+                }
+                pcm.drain(..n);
+                offset += n;
+                checked = 0;
+                continue;
+            }
+        }
+        if flush {
+            if let Some((text, s, e)) = held.take() {
+                shared.emit(json::event_final(&text, s, e, lang));
+            }
+        }
+        if done { return Ok(()); }
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[cfg(test)]
+mod phrase_tests {
+    use super::{ends_in_number, extended_cut, incomplete, phrase_cut};
+
+    #[test]
+    fn incomplete_predicate() {
+        assert!(incomplete("Die Karten werden am Eingang", "de"));
+        assert!(ends_in_number("Die Nummer 10:"));
+        assert!(!incomplete("Das kann ich.", "de"));
+        assert!(!incomplete("A can", "en"));
+    }
+
+    #[test]
+    fn numeric_tail_is_bounded() {
+        let mut pcm = vec![0.2; 120000];
+        pcm[92000..92800].fill(0.0);
+        assert_eq!(extended_cut(&pcm, 64000), 92400);
+        assert_eq!(extended_cut(&pcm[..67000], 64000), 67000);
+    }
+
+    #[test]
+    fn pause_or_bounded_window() {
+        let mut pcm = vec![0.2; 16000 * 5];
+        assert_eq!(phrase_cut(&pcm, false), None);
+        assert_eq!(phrase_cut(&pcm, true), Some(pcm.len()));
+        pcm[64000..68000].fill(0.0);
+        assert_eq!(phrase_cut(&pcm, false), Some(65600));
+        assert!(matches!(phrase_cut(&vec![0.2; 128000], false), Some(83200..=115200)));
+        assert_eq!(phrase_cut(&[], true), None);
+    }
+}
+
 fn new_session<'m>(models: &'m Models, lang: &str, cfg: &EngineConfig, shared: &Shared) -> Result<Session<'m>, String> {
     let t0 = Instant::now();
     let opt = Options {
@@ -431,6 +582,12 @@ fn run_live_loop(
     scratch: &mut Vec<f32>,
     pcm16: &mut Vec<f32>,
 ) {
+    if cfg.phrases {
+        if let Err(e) = decode_phrases(models, lang, cfg, shared, resampler, scratch, pcm16) {
+            shared.emit(json::event_error(&e));
+        }
+        return;
+    }
     let mut session = match new_session(models, lang, cfg, shared) {
         Ok(s) => s,
         Err(e) => {

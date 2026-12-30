@@ -17,6 +17,7 @@ typedef struct CicadaAsrConfig {
     uint32_t threads;
     uint32_t beam;
     int32_t low_cpu;
+    int32_t phrases;
     uint32_t sample_rate;
 } CicadaAsrConfig;
 

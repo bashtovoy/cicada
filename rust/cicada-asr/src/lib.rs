@@ -20,6 +20,7 @@ pub struct CicadaAsrConfig {
     pub threads: u32,
     pub beam: u32,
     pub low_cpu: i32,
+    pub phrases: i32,
     pub sample_rate: u32,
 }
 
@@ -70,6 +71,7 @@ pub unsafe extern "C" fn cicada_asr_create(
         threads: if c.threads == 0 { 2 } else { c.threads as usize },
         beam: if c.beam == 0 { 1 } else { c.beam as usize },
         low_cpu: c.low_cpu != 0,
+        phrases: c.phrases != 0,
         sample_rate: if c.sample_rate == 0 { 16_000 } else { c.sample_rate },
     };
     match Engine::start(config) {
